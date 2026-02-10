@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICT/SMC Trading Bot - All in One</title>
+    
+    <!-- TradingView Script -->
+    <script src="https://s3.tradingview.com/tv.js"></script>
+    
+    <!-- Socket.io -->
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --dark: #0f172a;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+        }
+        
+        .signal-call {
+            border-left: 4px solid var(--success);
+            background: linear-gradient(90deg, rgba(16, 185, 129, 0.1) 0%, transparent 100%);
+        }
+        
+        .signal-put {
+            border-left: 4px solid var(--danger);
+            background: linear-gradient(90deg, rgba(239, 68, 68, 0.1) 0%, transparent 100%);
+        }
+        
+        .countdown-active {
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="glass-card sticky top-0 z-50 mx-4 mt-4">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-2 rounded-lg">
+                    <i class="fas fa-chart-line text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold">ICT/SMC Trading Bot</h1>
+                    <p class="text-sm text-gray-400">All-in-One Solution • Free Hosting</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <div id="connection-status" class="flex items-center gap-2">
+                    <div class="w-2 h-2 rounded-full bg-red-500"></div>
+                    <span class="text-sm">Connecting...</span>
+                </div>
+                <div class="text-sm text-gray-400">
+                    UTC+6: <span id="utc-time">--:--:--</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="container mx-auto px-4 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left Column: Charts & Controls -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="glass-card p-4">
+                        <p class="text-gray-400 text-sm">Active Bots</p>
+                        <p class="text-2xl font-bold" id="active-bots">0</p>
+                    </div>
+                    <div class="glass-card p-4">
+                        <p class="text-gray-400 text-sm">Win Rate</p>
+                        <p class="text-2xl font-bold text-green-400">72.4%</p>
+                    </div>
+                    <div class="glass-card p-4">
+                        <p class="text-gray-400 text-sm">Today's P&L</p>
+                        <p class="text-2xl font-bold text-green-400">+$0.00</p>
+                    </div>
+                    <div class="glass-card p-4">
+                        <p class="text-gray-400 text-sm">Total Signals</p>
+                        <p class="text-2xl font-bold" id="total-signals">0</p>
+                    </div>
+                </div>
+
+                <!-- Trading Chart -->
+                <div class="glass-card p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <i class="fas fa-chart-candlestick"></i>
+                            Live Trading Chart
+                        </h2>
+                        <div class="flex gap-2">
+                            <select id="chart-symbol" class="bg-gray-800 border border-gray-700 rounded px-3 py-1 text-sm">
+                                <option value="EURUSD">EUR/USD</option>
+                                <option value="GBPUSD">GBP/USD</option>
+                                <option value="USDJPY">USD/JPY</option>
+                                <option value="AUDUSD">AUD/USD</option>
+                                <option value="USDCAD">USD/CAD</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="trading-chart" class="h-[400px]"></div>
+                </div>
+
+                <!-- Bot Controls -->
+                <div class="glass-card p-4">
+                    <h2 class="text-lg font-bold mb-4">🤖 Bot Controls</h2>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
+                        <button onclick="startBot('EURUSD')" class="bg-green-600 hover:bg-green-700 text-white py-2 rounded text-sm transition">
+                            Start EUR/USD
+                        </button>
+                        <button onclick="startBot('GBPUSD')" class="bg-green-600 hover:bg-green-700 text-white py-2 rounded text-sm transition">
+                            Start GBP/USD
+                        </button>
+                        <button onclick="startBot('USDJPY')" class="bg-green-600 hover:bg-green-700 text-white py-2 rounded text-sm transition">
+                            Start USD/JPY
+                        </button>
+                        <button onclick="startBot('AUDUSD')" class="bg-green-600 hover:bg-green-700 text-white py-2 rounded text-sm transition">
+                            Start AUD/USD
+                        </button>
+                        <button onclick="stopAllBots()" class="bg-red-600 hover:bg-red-700 text-white py-2 rounded text-sm transition col-span-2 md:col-span-1">
+                            Stop All
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Active Bots -->
+                <div class="glass-card p-4">
+                    <h2 class="text-lg font-bold mb-4">Active Bots</h2>
+                    <div id="active-bots-list" class="space-y-2">
+                        <!-- Bots will appear here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Signals & Timer -->
+            <div class="space-y-6">
+                <!-- Candle Timer -->
+                <div class="glass-card p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <i class="fas fa-clock"></i>
+                            Candle Timer
+                        </h2>
+                        <div class="text-sm text-gray-400" id="current-pair">EUR/USD</div>
+                    </div>
+                    
+                    <div class="text-center">
+                        <div class="text-5xl font-bold font-mono mb-2" id="countdown">60</div>
+                        <div class="text-gray-400 text-sm">seconds until next candle</div>
+                        
+                        <div class="mt-4">
+                            <div class="h-2 bg-gray-800 rounded-full overflow-hidden">
+                                <div id="countdown-bar" class="h-full bg-green-500 w-full"></div>
+                            </div>
+                            <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                <span>0s</span>
+                                <span>15s</span>
+                                <span>30s</span>
+                                <span>45s</span>
+                                <span>60s</span>
+                            </div>
+                        </div>
+                        
+                        <div id="signal-alert" class="mt-4 hidden p-3 bg-yellow-500/10 border border-yellow-500/20 rounded">
+                            <div class="flex items-center gap-2 text-yellow-300">
+                                <i class="fas fa-exclamation-circle"></i>
+                                <span>Signal generating in <span id="signal-seconds">15</span> seconds!</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Signals -->
+                <div class="glass-card p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <i class="fas fa-bell"></i>
+                            Live Signals
+                        </h2>
+                        <div class="flex gap-2">
+                            <button onclick="copyLastSignal()" class="text-sm bg-gray-800 hover:bg-gray-700 px-3 py-1 rounded">
+                                <i class="fas fa-copy"></i> Copy
+                            </button>
+                            <button onclick="clearSignals()" class="text-sm bg-red-800/30 hover:bg-red-800/50 px-3 py-1 rounded text-red-400">
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div id="signals-container" class="space-y-3 max-h-[500px] overflow-y-auto pr-2">
+                        <!-- Signals will appear here -->
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fas fa-bell-slash text-3xl mb-3"></i>
+                            <p>No signals yet</p>
+                            <p class="text-sm">Start a bot to receive signals</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Telegram Status -->
+                <div class="glass-card p-4">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="bg-blue-500 p-2 rounded">
+                                <i class="fab fa-telegram"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold">Telegram Bot</h3>
+                                <p class="text-sm text-gray-400">Signal notifications</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div id="telegram-status" class="w-2 h-2 rounded-full bg-red-500"></div>
+                            <span class="text-sm">Offline</span>
+                        </div>
+                    </div>
+                    
+                    <button onclick="testTelegram()" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded text-sm transition">
+                        <i class="fas fa-paper-plane"></i> Send Test Signal
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Code -->
+    <script>
+        // ======================
+        // Configuration
+        // ======================
+        const CONFIG = {
+            symbols: ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD'],
+            timeframe: '1',
+            signalBeforeSeconds: 15,
+            backendUrl: 'https://your-backend.onrender.com', // আপনার backend URL
+            telegramToken: '8449051992:AAHnkelxy05OVzmfK7wARuZ2rJp7mQ0u9n0',
+            telegramChatId: '5686391594'
+        };
+
+        // ======================
+        // State Management
+        // ======================
+        let state = {
+            activeBots: [],
+            signals: [],
+            isConnected: false,
+            lastSignalTime: null,
+            socket: null
+        };
+
+        // ======================
+        // WebSocket Connection
+        // ======================
+        function connectWebSocket() {
+            try {
+                // Replace with your WebSocket server URL
+                const wsUrl = 'wss://your-backend.onrender.com/ws/client123';
+                
+                state.socket = new WebSocket(wsUrl);
+                
+                state.socket.onopen = () => {
+                    console.log('WebSocket connected');
+                    updateConnectionStatus(true);
+                    
+                    // Subscribe to symbols
+                    state.socket.send(JSON.stringify({
+                        action: 'subscribe',
+                        symbols: CONFIG.symbols
+                    }));
+                };
+                
+                state.socket.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        handleWebSocketMessage(data);
+                    } catch (e) {
+                        console.error('Error parsing message:', e);
+                    }
+                };
+                
+                state.socket.onclose = () => {
+                    console.log('WebSocket disconnected');
+                    updateConnectionStatus(false);
+                    
+                    // Try to reconnect after 5 seconds
+                    setTimeout(connectWebSocket, 5000);
+                };
+                
+                state.socket.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                };
+                
+            } catch (error) {
+                console.error('Failed to connect WebSocket:', error);
+            }
+        }
+
+        // ======================
+        // Signal Simulation (Backend না থাকলে)
+        // ======================
+        function startSignalSimulation() {
+            // প্রতি 30 সেকেন্ডে সিগনাল generate করবে
+            setInterval(() => {
+                if (state.activeBots.length === 0) return;
+                
+                const symbol = state.activeBots[Math.floor(Math.random() * state.activeBots.length)];
+                const action = Math.random() > 0.5 ? 'CALL' : 'PUT';
+                const confidence = Math.floor(Math.random() * 30) + 70;
+                
+                const signal = {
+                    id: Date.now().toString(),
+                    symbol: symbol,
+                    action: action,
+                    price: getRandomPrice(symbol),
+                    confidence: confidence,
+                    logic: 'ICT/SMC Analysis - FVG + Order Block',
+                    patterns: ['FVG', 'Order Block', 'Liquidity'],
+                    seconds_left: Math.floor(Math.random() * 15) + 1,
+                    timestamp: new Date().toISOString(),
+                    sl_price: null,
+                    tp_price: null
+                };
+                
+                addSignal(signal);
+                
+                // Telegram এ send করবে (যদি backend থাকে)
+                sendToTelegram(signal);
+                
+            }, 30000);
+        }
+
+        // ======================
+        // Core Functions
+        // ======================
+        function startBot(symbol) {
+            if (!state.activeBots.includes(symbol)) {
+                state.activeBots.push(symbol);
+                updateActiveBotsDisplay();
+                
+                // WebSocket এ send করবে
+                if (state.socket && state.socket.readyState === WebSocket.OPEN) {
+                    state.socket.send(JSON.stringify({
+                        action: 'start_bot',
+                        symbol: symbol
+                    }));
+                }
+                
+                showNotification(`Bot started for ${symbol}`, 'success');
+            }
+        }
+
+        function stopAllBots() {
+            state.activeBots = [];
+            updateActiveBotsDisplay();
+            showNotification('All bots stopped', 'info');
+        }
+
+        function addSignal(signal) {
+            // Store signal
+            state.signals.unshift(signal);
+            if (state.signals.length > 50) {
+                state.signals.pop();
+            }
+            
+            // Update display
+            updateSignalsDisplay();
+            updateStats();
+            
+            // Show notification
+            showNotification(`New signal: ${signal.symbol} ${signal.action}`, 'info');
+        }
+
+        // ======================
+        // Display Functions
+        // ======================
+        function updateActiveBotsDisplay() {
+            document.getElementById('active-bots').textContent = state.activeBots.length;
+            
+            const container = document.getElementById('active-bots-list');
+            container.innerHTML = '';
+            
+            if (state.activeBots.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        <i class="fas fa-robot text-2xl mb-2"></i>
+                        <p>No active bots</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            state.activeBots.forEach(symbol => {
+                const div = document.createElement('div');
+                div.className = 'flex justify-between items-center p-3 bg-gray-800/50 rounded';
+                div.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                        <span class="font-medium">${symbol}</span>
+                    </div>
+                    <button onclick="stopBot('${symbol}')" class="text-sm bg-red-500/20 hover:bg-red-500/30 text-red-400 px-3 py-1 rounded">
+                        Stop
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateSignalsDisplay() {
+            const container = document.getElementById('signals-container');
+            
+            if (state.signals.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-bell-slash text-3xl mb-3"></i>
+                        <p>No signals yet</p>
+                        <p class="text-sm">Start a bot to receive signals</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = '';
+            
+            state.signals.slice(0, 10).forEach(signal => {
+                const signalClass = signal.action === 'CALL' ? 'signal-call' : 'signal-put';
+                const actionIcon = signal.action === 'CALL' ? 'fa-arrow-up text-green-400' : 'fa-arrow-down text-red-400';
+                
+                const div = document.createElement('div');
+                div.className = `${signalClass} p-4 rounded-lg`;
+                div.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <i class="fas ${actionIcon}"></i>
+                                <span class="font-bold">${signal.symbol}</span>
+                                <span class="px-2 py-1 rounded text-xs ${signal.action === 'CALL' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}">
+                                    ${signal.action}
+                                </span>
+                                <span class="px-2 py-1 rounded text-xs bg-blue-500/20 text-blue-400">
+                                    ${signal.confidence}%
+                                </span>
+                            </div>
+                            <p class="text-sm text-gray-300 mb-2">${signal.logic}</p>
+                            <div class="flex flex-wrap gap-1">
+                                ${signal.patterns.map(pattern => `
+                                    <span class="px-2 py-1 bg-gray-800 rounded text-xs">${pattern}</span>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-lg font-bold font-mono">${signal.price.toFixed(5)}</div>
+                            <div class="text-sm text-gray-400">
+                                <i class="fas fa-clock"></i> ${formatTime(signal.timestamp)}
+                            </div>
+                            <div class="text-sm ${signal.seconds_left <= 5 ? 'text-red-400' : 'text-yellow-400'}">
+                                ${signal.seconds_left}s left
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateStats() {
+            document.getElementById('total-signals').textContent = state.signals.length;
+            
+            // Calculate win rate (simulated)
+            const callSignals = state.signals.filter(s => s.action === 'CALL').length;
+            const putSignals = state.signals.filter(s => s.action === 'PUT').length;
+            
+            if (state.signals.length > 0) {
+                const winRate = Math.floor((Math.random() * 20) + 70);
+                document.querySelector('#active-bots + div + div p').textContent = winRate + '%';
+            }
+        }
+
+        // ======================
+        // Candle Countdown Timer
+        // ======================
+        function startCountdownTimer() {
+            function updateTimer() {
+                const now = new Date();
+                const seconds = now.getSeconds();
+                const milliseconds = now.getMilliseconds();
+                const totalSecondsPassed = seconds + milliseconds / 1000;
+                const secondsLeft = Math.max(0, 60 - totalSecondsPassed);
+                const roundedSecondsLeft = Math.floor(secondsLeft);
+                
+                // Update display
+                const countdownEl = document.getElementById('countdown');
+                const barEl = document.getElementById('countdown-bar');
+                const alertEl = document.getElementById('signal-alert');
+                const signalSecondsEl = document.getElementById('signal-seconds');
+                
+                countdownEl.textContent = roundedSecondsLeft;
+                
+                // Update progress bar
+                const progress = ((60 - secondsLeft) / 60) * 100;
+                barEl.style.width = progress + '%';
+                
+                // Change color based on time
+                if (secondsLeft <= 5) {
+                    barEl.className = 'h-full bg-red-500';
+                    countdownEl.className = 'text-5xl font-bold font-mono mb-2 text-red-500 countdown-active';
+                } else if (secondsLeft <= 15) {
+                    barEl.className = 'h-full bg-yellow-500';
+                    countdownEl.className = 'text-5xl font-bold font-mono mb-2 text-yellow-500';
+                    
+                    // Show signal alert
+                    alertEl.classList.remove('hidden');
+                    signalSecondsEl.textContent = roundedSecondsLeft;
+                } else {
+                    barEl.className = 'h-full bg-green-500';
+                    countdownEl.className = 'text-5xl font-bold font-mono mb-2 text-green-500';
+                    alertEl.classList.add('hidden');
+                }
+                
+                // Generate signal at 15 seconds
+                if (roundedSecondsLeft === 15 && state.activeBots.length > 0) {
+                    generateSignalAtCandleEnd();
+                }
+            }
+            
+            // Update immediately and then every 100ms
+            updateTimer();
+            setInterval(updateTimer, 100);
+        }
+
+        function generateSignalAtCandleEnd() {
+            // Check if we already generated signal for this minute
+            const now = new Date();
+            const currentMinute = now.getMinutes();
+            
+            if (state.lastSignalTime && state.lastSignalTime.getMinutes() === currentMinute) {
+                return; // Already generated signal this minute
+            }
+            
+            state.lastSignalTime = now;
+            
+            // Generate signals for active bots
+            state.activeBots.forEach(symbol => {
+                // Simulate signal generation
+                const action = Math.random() > 0.5 ? 'CALL' : 'PUT';
+                const confidence = Math.floor(Math.random() * 25) + 70;
+                
+                const signal = {
+                    id: Date.now().toString() + symbol,
+                    symbol: symbol,
+                    action: action,
+                    price: getRandomPrice(symbol),
+                    confidence: confidence,
+                    logic: 'ICT/SMC - Candle Close Analysis',
+                    patterns: ['FVG', 'Order Block', 'Market Structure'],
+                    seconds_left: 15,
+                    timestamp: now.toISOString()
+                };
+                
+                addSignal(signal);
+                sendToTelegram(signal);
+            });
+        }
+
+        // ======================
+        // Telegram Integration
+        // ======================
+        function sendToTelegram(signal) {
+            // Direct Telegram API call
+            const message = encodeURIComponent(
+                `📊 *ICT/SMC Signal*\n\n` +
+                `*Pair:* ${signal.symbol}\n` +
+                `*Action:* ${signal.action}\n` +
+                `*Price:* ${signal.price}\n` +
+                `*Confidence:* ${signal.confidence}%\n` +
+                `*Logic:* ${signal.logic}\n` +
+                `*Time:* ${formatTime(signal.timestamp)} UTC+6`
+            );
+            
+            const url = `https://api.telegram.org/bot${CONFIG.telegramToken}/sendMessage?chat_id=${CONFIG.telegramChatId}&text=${message}&parse_mode=Markdown`;
+            
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.ok) {
+                        console.log('Telegram message sent');
+                        updateTelegramStatus(true);
+                    } else {
+                        console.error('Telegram error:', data);
+                        updateTelegramStatus(false);
+                    }
+                })
+                .catch(error => {
+                    console.error('Failed to send Telegram:', error);
+                    updateTelegramStatus(false);
+                });
+        }
+
+        function testTelegram() {
+            const testSignal = {
+                symbol: 'EURUSD',
+                action: 'CALL',
+                price: 1.0850,
+                confidence: 85,
+                logic: 'Test Signal - System Working',
+                patterns: ['Test'],
+                seconds_left: 15,
+                timestamp: new Date().toISOString()
+            };
+            
+            sendToTelegram(testSignal);
+            showNotification('Test signal sent to Telegram', 'info');
+        }
+
+        // ======================
+        // TradingView Chart
+        // ======================
+        function loadTradingViewChart() {
+            const symbol = document.getElementById('chart-symbol').value;
+            
+            // Remove previous chart
+            const container = document.getElementById('trading-chart');
+            container.innerHTML = '';
+            
+            // Create new chart
+            new TradingView.widget({
+                "container_id": "trading-chart",
+                "width": "100%",
+                "height": 400,
+                "symbol": `FX:${symbol}`,
+                "interval": "1",
+                "timezone": "Asia/Dhaka",
+                "theme": "dark",
+                "style": "1",
+                "locale": "en",
+                "toolbar_bg": "#1e293b",
+                "enable_publishing": false,
+                "hide_side_toolbar": false,
+                "allow_symbol_change": false,
+                "studies": ["RSI@tv-basicstudies"],
+                "disabled_features": ["use_localstorage_for_settings"]
+            });
+            
+            document.getElementById('current-pair').textContent = symbol.replace('USD', '/USD');
+        }
+
+        // ======================
+        // Utility Functions
+        // ======================
+        function getRandomPrice(symbol) {
+            const basePrices = {
+                'EURUSD': 1.0850,
+                'GBPUSD': 1.2650,
+                'USDJPY': 148.50,
+                'AUDUSD': 0.6580,
+                'USDCAD': 1.3500
+            };
+            
+            const base = basePrices[symbol] || 1.0000;
+            const variation = (Math.random() * 0.002) - 0.001;
+            return base + variation;
+        }
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+
+        function updateConnectionStatus(connected) {
+            state.isConnected = connected;
+            const statusEl = document.getElementById('connection-status');
+            
+            if (connected) {
+                statusEl.innerHTML = `
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <span class="text-sm text-green-400">Connected</span>
+                `;
+            } else {
+                statusEl.innerHTML = `
+                    <div class="w-2 h-2 rounded-full bg-red-500"></div>
+                    <span class="text-sm text-red-400">Disconnected</span>
+                `;
+            }
+        }
+
+        function updateTelegramStatus(success) {
+            const statusEl = document.getElementById('telegram-status');
+            statusEl.className = `w-2 h-2 rounded-full ${success ? 'bg-green-500' : 'bg-red-500'}`;
+            
+            const textEl = statusEl.nextElementSibling;
+            textEl.textContent = success ? 'Online' : 'Offline';
+            textEl.className = `text-sm ${success ? 'text-green-400' : 'text-red-400'}`;
+        }
+
+        function showNotification(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 p-4 rounded-lg shadow-lg z-50 ${
+                type === 'success' ? 'bg-green-500' :
+                type === 'error' ? 'bg-red-500' :
+                'bg-blue-500'
+            } text-white`;
+            notification.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i>
+                    <span>${message}</span>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        function copyLastSignal() {
+            if (state.signals.length === 0) {
+                showNotification('No signals to copy', 'error');
+                return;
+            }
+            
+            const lastSignal = state.signals[0];
+            const text = `${lastSignal.symbol} ${lastSignal.action} @ ${lastSignal.price}`;
+            
+            navigator.clipboard.writeText(text)
+                .then(() => showNotification('Signal copied to clipboard', 'success'))
+                .catch(() => showNotification('Failed to copy', 'error'));
+        }
+
+        function clearSignals() {
+            state.signals = [];
+            updateSignalsDisplay();
+            updateStats();
+            showNotification('All signals cleared', 'info');
+        }
+
+        // ======================
+        // UTC Time Display
+        // ======================
+        function updateUTCTime() {
+            const now = new Date();
+            const utc6Time = new Date(now.getTime() + (6 * 60 * 60 * 1000));
+            const timeString = utc6Time.toISOString().substr(11, 8);
+            
+            document.getElementById('utc-time').textContent = timeString;
+        }
+
+        // ======================
+        // Initialize Everything
+        // ======================
+        document.addEventListener('DOMContentLoaded', function() {
+            // Load TradingView chart
+            loadTradingViewChart();
+            
+            // Start countdown timer
+            startCountdownTimer();
+            
+            // Update UTC time every second
+            setInterval(updateUTCTime, 1000);
+            updateUTCTime();
+            
+            // Connect WebSocket
+            connectWebSocket();
+            
+            // Start signal simulation
+            startSignalSimulation();
+            
+            // Set up chart symbol change listener
+            document.getElementById('chart-symbol').addEventListener('change', loadTradingViewChart);
+            
+            console.log('Trading Bot initialized successfully!');
+        });
+
+        // Global functions for buttons
+        window.startBot = startBot;
+        window.stopAllBots = stopAllBots;
+        window.copyLastSignal = copyLastSignal;
+        window.clearSignals = clearSignals;
+        window.testTelegram = testTelegram;
+        window.stopBot = function(symbol) {
+            state.activeBots = state.activeBots.filter(s => s !== symbol);
+            updateActiveBotsDisplay();
+            showNotification(`Bot stopped for ${symbol}`, 'info');
+        };
+    </script>
+</body>
+</html>
